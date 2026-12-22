@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>msquic_cellular </title>
+      <title>GBR-CC sender </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="msquic_cellular ">
+      <meta name="title" content="GBR-CC sender ">
       
       
       <link rel="icon" href="favicon.ico">
@@ -16,7 +16,7 @@
       <meta name="docfx:rel" content="">
       
       
-      <meta name="docfx:docurl" content="https://github.com/QiangWu769/msquic_cellular/blob/main/README.md/#L1">
+      <meta name="docfx:docurl" content="https://github.com/NEMO-LAB-repo/GBR-CC/blob/main/sender/README.md">
       <meta name="loc:inThisArticle" content="In this article">
       <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
       <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
@@ -71,22 +71,117 @@
         </div>
 
         <article data-uid="">
-<h1 id="msquic_cellular">msquic_cellular</h1>
-
-<h2 id="quick-start-submodules-and-build">Quick Start: Submodules and Build</h2>
-<p>Fresh checkout:</p>
-<pre><code class="lang-bash">git clone https://github.com/QiangWu769/msquic_cellular.git
-cd msquic_cellular
-git submodule update --init --recursive
+<h1 id="gbr-cc-sender">GBR-CC sender</h1>
+<p>This directory is part of the implementation for the SIGCOMM 2026 paper
+<strong>"Synchronizing with the Scheduler: Dual-Loop Congestion Control for 5G Uplink
+on Commodity Devices."</strong></p>
+<p>This directory implements GBR-CC in MsQuic/secnetperf. GBR-CC uses cellular
+scheduler telemetry from the phone modem to guide QUIC uplink pacing rate and
+congestion window control.</p>
+<h2 id="project-architecture">Project Architecture</h2>
+<pre><code class="lang-text">Phone modem
+    -&gt; cellninjia_mobile on Android
+    -&gt; adb forward to host
+    -&gt; LTE/5G DIAG parser on host
+    -&gt; GBR ratio calculation
+    -&gt; MsQuic/secnetperf sender
+    -&gt; receiver/ cloud server
 </code></pre>
-<p>If the repository is already checked out, refresh the submodules with:</p>
-<pre><code class="lang-bash">cd /home/qwu26/msquic_cellular
-git submodule sync --recursive
-git submodule update --init --recursive
+<pre><code class="lang-text">sender/
++-- tools/cellninjia/cellninjia_mobile/
+|   +-- Android-side DIAG bridge for live modem telemetry
++-- tools/cellninjia/
+|   +-- diag_get_lte_msquic.py
+|   +-- diag_get_5g_msquic.py
+|   +-- Host-side LTE/5G parsers and GBR ratio calculation
++-- src/perf/lib/
+|   +-- Ratio receiver and secnetperf integration
++-- src/core/
+|   +-- GBR-CC control hook in the MsQuic congestion-control path
++-- scripts/
+|   +-- Build and run helpers
++-- analysis/
+|   +-- Offline log analysis utilities
++-- docs/
+    +-- Architecture and implementation notes
 </code></pre>
-<p>Build the <code>secnetperf</code> test binary:</p>
-<pre><code class="lang-bash">cd /home/qwu26/msquic_cellular
-rm -rf build
+<h2 id="companion-cloud-server">Companion Cloud Server</h2>
+<p>This directory is the phone-side, host-parser, and sender-side GBR-CC
+implementation. It is designed to run together with the cloud receiver in
+<a href="https://github.com/NEMO-LAB-repo/GBR-CC/blob/main/receiver/README.md"><code>receiver/</code></a>.</p>
+<p>Use <code>sender/</code> for the phone DIAG bridge, host DIAG parser, GBR ratio
+delivery, and the MsQuic/secnetperf sender. Use <code>receiver/</code> on the
+cloud machine to build and start the remote secnetperf receiver. The cloud
+server IP is the <code>&lt;server-ip&gt;</code> used by the sender commands
+below.</p>
+<h2 id="gbr-cc-data-path">GBR-CC Data Path</h2>
+<p><img alt="GBR-CC data path" src="docs/gbr-cc/gbr_cc_data_path.svg" /></p>
+<h3 id="why-cellninjia_mobile-can-stream-in-near-real-time">Why <code>cellninjia_mobile</code> can stream in near real time</h3>
+<p>On phones with Android Linux kernels after 5.4.61, Qualcomm DIAG is no longer
+exposed as the <code>/dev/diag</code> character device. On those phones, both modem message
+reads and buffer-drain commands have to go through diagrouter instead of the
+legacy DIAG ioctl device.</p>
+<p>The diagrouter open path is in
+<code>tools/cellninjia/cellninjia_mobile/cellninjia_mobile.c</code>:</p>
+<ul>
+<li><code>check_system_version()</code> probes the abstract Unix socket <code>\0diag</code> with
+  <code>socket(AF_UNIX, SOCK_SEQPACKET, 0)</code> and <code>connect()</code>. If that succeeds,
+  <code>cellninjia_mobile</code> enters socket mode.</li>
+<li><code>main()</code> opens the real diagrouter connection the same way and stores it in
+  <code>diag_sock</code>. All host DIAG commands from the parser are written to this socket,
+  and live modem DIAG messages are read from it.</li>
+</ul>
+<p>The drain path is different for the two kernel interfaces:</p>
+<ul>
+<li><strong>Socket/diagrouter mode, used on newer kernels without <code>/dev/diag</code></strong>: the host
+  parser performs the drain operation. Both <code>diag_get_lte_msquic.py</code> and
+  <code>diag_get_5g_msquic.py</code> detect the <code>Socket mode</code> welcome message from
+  <code>cellninjia_mobile</code>, send the socket-mode initialization commands, then start
+  <code>drain_buffer_thread()</code>. That thread sends
+  <code>DRAIN_BUFFER_COMMAND = b'\x24\x00\x00\x00\x00\x00\x00\x00'</code> every 100
+  microseconds over the TCP bridge. <code>cellninjia_mobile</code> forwards those bytes to
+  <code>diag_sock</code>, so the buffer-drain command reaches diagrouter.</li>
+<li><strong>Legacy <code>/dev/diag</code> mode, used on older kernels</strong>: the phone bridge opens
+  <code>/dev/diag</code>, switches the DIAG driver into memory-device logging mode, and
+  configures the peripheral buffer. Android 10+ uses
+  <code>struct diag_logging_mode_param_t</code> plus <code>DIAG_IOCTL_QUERY_CON_ALL</code>; Android 9
+  and older use <code>struct diag_logging_mode_param_t_9</code> and the older remote-device
+  ioctl path. After the final DIAG configuration pattern <code>60 00 12 6a 7e</code>,
+  <code>start_drain_thread()</code> starts <code>drain_thread_func()</code>, which calls
+  <code>DIAG_IOCTL_PERIPHERAL_BUF_DRAIN</code> every 100 microseconds.</li>
+</ul>
+<p>In both modes, <code>cellninjia_mobile</code> is not reading a saved DIAG log. It opens the
+live DIAG endpoint, immediately forwards each successful DIAG <code>read()</code> to the
+host TCP client, and prepends an 8-byte Unix timestamp to the raw DIAG payload.
+The host parser therefore sees modem telemetry as an online, low-latency stream
+rather than an offline dump.</p>
+<p>The live forwarding path is:</p>
+<pre><code class="lang-text">diagrouter socket or /dev/diag
+        -&gt; read() in diag_read_thread()
+        -&gt; prepend host read timestamp
+        -&gt; write() to TCP clients on port 43555
+        -&gt; adb forward to the host parser
+</code></pre>
+<p>After this live DIAG stream reaches the host, the LTE or 5G parser connects to
+<code>127.0.0.1:43555</code>, computes the GBR ratio from BSR demand and grant/PUSCH
+allocation, and sends one little-endian <code>double</code> to MsQuic through
+<code>/tmp/msquic_cellular_ratio.sock</code>.</p>
+<p>Use one host parser based on the radio mode:</p>
+<ul>
+<li><code>tools/cellninjia/diag_get_lte_msquic.py</code>: LTE DIAG parser.</li>
+<li><code>tools/cellninjia/diag_get_5g_msquic.py</code>: 5G NR DIAG parser.</li>
+</ul>
+<h2 id="quick-start">Quick Start</h2>
+<h3 id="1-clone-and-initialize-submodules">1. Clone and initialize submodules</h3>
+<pre><code class="lang-bash">git clone https://github.com/NEMO-LAB-repo/GBR-CC.git
+cd GBR-CC/sender
+git submodule update --init submodules/openssl
+</code></pre>
+<p>This fetches the only submodule the build below needs. For tests or other TLS
+libraries, run <code>git submodule update --init --recursive</code> instead.</p>
+<p>Run the remaining commands from the <code>sender/</code> directory.</p>
+<h3 id="2-build-secnetperf">2. Build <code>secnetperf</code></h3>
+<pre><code class="lang-bash">rm -rf build
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DQUIC_BUILD_PERF=ON \
@@ -94,32 +189,41 @@ cmake -S . -B build \
   -DQUIC_TLS_LIB=openssl
 cmake --build build --target secnetperf -j&quot;$(nproc)&quot;
 </code></pre>
-<p>The expected output binary is:</p>
-<pre><code class="lang-text">/home/qwu26/msquic_cellular/build/bin/Release/secnetperf
+<p>Expected binary:</p>
+<pre><code class="lang-text">build/bin/Release/secnetperf
 </code></pre>
-<p>Build and push <code>cellninjia_mobile</code> from the repository root:</p>
-<pre><code class="lang-bash">cd /home/qwu26/msquic_cellular
-make -C tools/cellninjia/cellninjia_mobile clean all
+<h3 id="3-build-and-install-cellninjia_mobile">3. Build and install <code>cellninjia_mobile</code></h3>
+<pre><code class="lang-bash">make -C tools/cellninjia/cellninjia_mobile clean all
 make -C tools/cellninjia/cellninjia_mobile push
 </code></pre>
-<p><code>make -C tools/cellninjia/cellninjia_mobile all</code> cross-compiles <code>cellninjia_mobile</code> for
-Android ARM64 with the Android NDK. On the Buffalo Ubuntu host, the Makefile
-defaults to:</p>
-<pre><code class="lang-text">/home/qwu26/android-ndk-r26d
+<p>The default Android NDK path in the Makefile is:</p>
+<pre><code class="lang-text">$HOME/android-ndk-r26d
 </code></pre>
-<p>Override it if needed:</p>
+<p>Override it when needed:</p>
 <pre><code class="lang-bash">make -C tools/cellninjia/cellninjia_mobile clean all ANDROID_NDK_HOME=/path/to/android-ndk
 </code></pre>
-<p><code>make -C tools/cellninjia/cellninjia_mobile push</code> installs the binary on the connected phone as:</p>
+<p>The push target installs the binary to:</p>
 <pre><code class="lang-text">/data/local/tmp/cellninjia_mobile
 </code></pre>
-<p>Forward the bridge port and run the bridge on the phone:</p>
+<h3 id="4-start-the-phone-diag-bridge">4. Start the phone DIAG bridge</h3>
+<p>Keep this running while collecting cellular telemetry:</p>
 <pre><code class="lang-bash">adb forward tcp:43555 tcp:43555
 adb shell su -c /data/local/tmp/cellninjia_mobile
 </code></pre>
-<p>Keep <code>cellninjia_mobile</code> running while the Python DIAG parsers in
-<code>tools/cellninjia/</code> connect to <code>127.0.0.1:43555</code>.</p>
-<p>A minimal GBR-CC upload run looks like:</p>
+<h3 id="5-start-the-host-parser">5. Start the host parser</h3>
+<p>Run exactly one parser for the current radio mode:</p>
+<pre><code class="lang-bash">python3 tools/cellninjia/diag_get_lte_msquic.py
+</code></pre>
+<p>or:</p>
+<pre><code class="lang-bash">python3 tools/cellninjia/diag_get_5g_msquic.py
+</code></pre>
+<p>The parser connects to <code>127.0.0.1:43555</code>, computes the ratio, and sends it to
+MsQuic as one <code>double</code> on <code>/tmp/msquic_cellular_ratio.sock</code>.</p>
+<h3 id="6-run-gbr-cc-in-secnetperf">6. Run GBR-CC in <code>secnetperf</code></h3>
+<p>First start the receiver on the cloud server. Follow
+<a href="https://github.com/NEMO-LAB-repo/GBR-CC/blob/main/receiver/README.md"><code>receiver/README.md</code></a> to build and start the cloud-side receiver on
+port <code>4433</code>. Then use that cloud machine's IP address as <code>&lt;server-ip&gt;</code> below.</p>
+<p>A minimal upload run:</p>
 <pre><code class="lang-bash">./build/bin/Release/secnetperf \
   -target:&lt;server-ip&gt; \
   -port:4433 \
@@ -128,50 +232,60 @@ adb shell su -c /data/local/tmp/cellninjia_mobile
   -ptput:1 \
   -cellular:1
 </code></pre>
-<p>Run logs are written under:</p>
-<pre><code class="lang-text">/home/qwu26/msquic_cellular/artifacts/bbr_logs/
-</code></pre>
-<p>The legacy <code>bbr_logs</code> path is kept as a local compatibility symlink to
-<code>artifacts/bbr_logs</code>.</p>
-<h2 id="project-overview">Project Overview</h2>
-<p>This repository is the MsQuic/secnetperf transport prototype for the paper
-&quot;Synchronizing with the Scheduler: Dual-Loop Congestion Control for 5G Uplink
-on Commodity Devices&quot;.</p>
-<p>The implementation adds a cellular scheduler-facing signal, the Grant-to-BSR
-Ratio (GBR), to the QUIC upload path. A DIAG/CellNinjia parser computes GBR from
-BSR and uplink grant/PUSCH telemetry, sends it over a Unix datagram socket, and
-MsQuic uses it to drive a ratio-based pacing and congestion-window controller.</p>
-<h2 id="main-components">Main Components</h2>
+<p><code>-cc:bbr</code> selects the MsQuic congestion-control path where GBR-CC is integrated.
+<code>-cellular:1</code> enables ratio-driven pacing and cwnd control.</p>
+<h3 id="log-locations">Log locations</h3>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Used by</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MSQUIC_LOG_DIR</code></td>
+<td><code>secnetperf</code> transport logs</td>
+<td><code>artifacts/bbr_logs</code> under the working directory</td>
+</tr>
+<tr>
+<td><code>MSQUIC_BBR_LOG</code></td>
+<td>full path of the main BBR log only</td>
+<td><code>$MSQUIC_LOG_DIR/bbr_log.txt</code></td>
+</tr>
+<tr>
+<td><code>CELLNINJIA_LOG_DIR</code></td>
+<td>DIAG parser debug and ratio logs</td>
+<td><code>tools/cellninjia/test0</code></td>
+</tr>
+</tbody>
+</table>
+<p>The parsers create their directory. For QUIC runs, create the transport log
+directory first (<code>mkdir -p artifacts/bbr_logs</code>); if it is missing, those logs are
+skipped.</p>
+<h2 id="runtime-modes-and-signal-format">Runtime Modes and Signal Format</h2>
 <ul>
-<li><code>src/core/bbr.c</code>: MsQuic BBR hook point and GBR-driven pacing/cwnd logic.</li>
-<li><code>src/perf/lib/cellular_ratio.c</code>: Unix socket receiver for GBR samples.</li>
-<li><code>src/perf/lib/SecNetPerfMain.cpp</code>: <code>secnetperf</code> integration and <code>-cellular</code>
-command-line mode.</li>
-<li><code>tools/cellninjia/</code>: DIAG/CellNinjia parsers for LTE and 5G BSR/grant extraction.</li>
-<li><code>tools/build-scripts/</code>: convenience build wrappers.</li>
+<li><code>-cellular:0</code>: receive and log GBR ratio samples without applying control.</li>
+<li><code>-cellular:1</code>: apply GBR ratio to pacing rate and congestion window control.</li>
+</ul>
+<h2 id="main-files">Main Files</h2>
+<ul>
+<li><code>src/perf/lib/cellular_ratio.c</code>: Unix datagram receiver for ratio samples.</li>
+<li><code>src/perf/lib/cellular_ratio.h</code>: receiver API and shared stats.</li>
+<li><code>src/core/bbr.c</code>: MsQuic congestion-control hook where GBR-CC control is applied.</li>
+<li><code>src/perf/lib/SecNetPerfMain.cpp</code>: <code>secnetperf</code> integration and <code>-cellular</code> option.</li>
+<li><code>tools/cellninjia/diag_get_lte_msquic.py</code>: LTE DIAG parser for MsQuic.</li>
+<li><code>tools/cellninjia/diag_get_5g_msquic.py</code>: 5G NR DIAG parser for MsQuic.</li>
+<li><code>tools/cellninjia/cellninjia_mobile/</code>: phone-side DIAG bridge source.</li>
 <li><code>analysis/transport/</code>: transport-log analysis scripts.</li>
-<li><code>docs/gbr-cc/</code>: repository layout and GBR-CC notes.</li>
-<li><code>artifacts/bbr_logs/</code>: local experiment logs and generated plots. This directory
-is kept out of Git and should be archived separately.</li>
+<li><code>docs/gbr-cc/</code>: GBR-CC notes and repository layout documentation.</li>
 </ul>
-<h2 id="important-modes">Important Modes</h2>
-<ul>
-<li><code>-cc:bbr</code>: enables the BBR congestion-control implementation used as the host
-for GBR-CC.</li>
-<li><code>-cellular:0</code>: receives and logs GBR samples without changing congestion-control
-behavior.</li>
-<li><code>-cellular:1</code>: enables GBR-driven control of pacing rate and cwnd.</li>
-</ul>
-<h2 id="local-artifacts">Local Artifacts</h2>
-<p>Generated data, plots, PDFs, build output, and run logs are intentionally ignored
-by Git. The current full working-tree backup, including logs, was created at:</p>
-<pre><code class="lang-text">/home/qwu26/msquic_backups/msquic_cellular_full_20260610_140244.tar
-</code></pre>
 
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/QiangWu769/msquic_cellular/blob/main/README.md/#L1" class="edit-link">Edit this page</a>
+          <a href="https://github.com/NEMO-LAB-repo/GBR-CC/blob/main/sender/README.md" class="edit-link">Edit this page</a>
         </div>
 
         <div class="next-article d-print-none border-top" id="nextArticle"></div>

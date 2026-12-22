@@ -12,7 +12,7 @@ is in the sibling repository `~/webrtc-local`.
    `tools/cellninjia/diag_get_lte_msquic.py` extracts BSR demand and uplink grant/PUSCH
    allocation.
 2. The parser computes `GBR = granted_resource / requested_resource`.
-3. The parser sends two little-endian doubles, `(ratio, saturation)`, to
+3. The parser sends the ratio as one little-endian `double` to
    `/tmp/msquic_cellular_ratio.sock`.
 4. `src/perf/lib/cellular_ratio.c` receives samples on a background thread and
    exposes the latest values through weak globals.
@@ -38,8 +38,8 @@ source repository.
 
 - Move ratio-control globals from process-wide static state into per-connection
   BBR state before relying on multi-connection experiments.
-- Replace hard-coded `/home/qwu26/msquic_cellular` paths with environment
-  variables such as `MSQUIC_LOG_DIR` and `MSQUIC_CELLULAR_RATIO_SOCK`.
+- Make the ratio socket path configurable, for example with
+  `MSQUIC_CELLULAR_RATIO_SOCK`.
 - Make per-packet logging optional or buffered; current logging can perturb
   high-throughput measurements.
 - Guard all weak cellular symbols before reading them from generic library code.

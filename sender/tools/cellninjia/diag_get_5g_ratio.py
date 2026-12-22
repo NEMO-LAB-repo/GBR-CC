@@ -35,8 +35,12 @@ parseandlog_data_path = "parseandlog_data.txt"
 output_path = "diag_report.txt"
 bsr_log_path = "bsr_log.txt"
 all_tcp_raw_data_path = "all_tcp_raw_data.txt"
-decoded_messages_log_path = "/home/qwu26/webrtc-local/logcode/test0/decoded_messages.txt"
-ratio_data_old_path = "/home/qwu26/webrtc-local/logcode/test0/ratio_data_old.txt"
+# Debug and ratio logs; override with CELLNINJIA_LOG_DIR.
+log_dir = os.environ.get("CELLNINJIA_LOG_DIR") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "test0")
+os.makedirs(log_dir, exist_ok=True)
+decoded_messages_log_path = os.path.join(log_dir, "decoded_messages.txt")
+ratio_data_old_path = os.path.join(log_dir, "ratio_data_old.txt")
 
 # Convert TBS index to string representation
 def get_tbs_index_string(tbs_index):
@@ -953,7 +957,7 @@ class ConsistentRatioCalculator:
         self.first_nonzero_bsr = None  # (tti, allocated, requested, ratio) - first non-zero BSR in current group
         self.group_buffer = []  # [(tti, allocated, requested, ratio, cellular_timestamp)] - all BSRs in current group
         self.pending_writes = []  # Buffered writes to be flushed
-        self.ratio_file_path = "/home/qwu26/webrtc-local/logcode/test0/ratio_data.txt"
+        self.ratio_file_path = os.path.join(log_dir, "ratio_data.txt")
         self.rb_group = rb_group  # Reference to RingBufferGroup for sending to WebRTC
 
         # History for growth rate calculation
@@ -1099,18 +1103,18 @@ class NR5GDiagParser:
         self._init_raw_tcp_file()
 
         # BSR debug log (clear at start of each run)
-        self._bsr_debug_path = "/home/qwu26/webrtc-local/logcode/test0/bsr_debug.txt"
+        self._bsr_debug_path = os.path.join(log_dir, "bsr_debug.txt")
         with open(self._bsr_debug_path, "w") as f:
             f.write(f"# BSR Debug Log - Started at {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
 
         # Raw binary debug log for all three log types
-        self._raw_debug_path = "/home/qwu26/webrtc-local/logcode/test0/raw_binary_debug.txt"
+        self._raw_debug_path = os.path.join(log_dir, "raw_binary_debug.txt")
         with open(self._raw_debug_path, "w") as f:
             f.write(f"# Raw Binary Debug Log - Started at {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
             f.write("# Format: [LOGCODE] raw_hex | parsed_fields\n\n")
 
         # Verification log: raw hex + parsed result + ratio calculation
-        self._verification_log_path = "/home/qwu26/webrtc-local/logcode/test0/verification_log.txt"
+        self._verification_log_path = os.path.join(log_dir, "verification_log.txt")
         with open(self._verification_log_path, "w") as f:
             f.write(f"# Verification Log - Started at {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
             f.write("# This log records: raw hex, parsed results, and calculated ratio for verification\n")
@@ -2026,12 +2030,12 @@ class RingBufferGroup:
         self.ratio_calculator = ConsistentRatioCalculator(rb_group=self)
 
         # Initialize invalid BSR log file (clear at start of each run)
-        self._invalid_bsr_log_path = "/home/qwu26/webrtc-local/logcode/test0/invalid_bsr_log.txt"
+        self._invalid_bsr_log_path = os.path.join(log_dir, "invalid_bsr_log.txt")
         with open(self._invalid_bsr_log_path, "w") as f:
             f.write(f"# Invalid BSR Log - Started at {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
 
         # Verification log path (shared with parser, append mode)
-        self._verification_log_path = "/home/qwu26/webrtc-local/logcode/test0/verification_log.txt"
+        self._verification_log_path = os.path.join(log_dir, "verification_log.txt")
 
     # Convert TTI to Unix timestamp using baseline + TTI difference
     def _calculate_cellular_timestamp(self, current_tti):
@@ -2342,7 +2346,7 @@ class RingBufferGroup:
 def reset_log_files():
     log_files = [tcp_and_parse_log_path, parseandlog_data_path, all_tcp_raw_data_path, bsr_log_path,
                  decoded_messages_log_path, ratio_data_old_path,
-                 "/home/qwu26/webrtc-local/logcode/test0/ratio_data.txt"]
+                 os.path.join(log_dir, "ratio_data.txt")]
     for log_file in log_files:
         try:
             if os.path.isfile(log_file):

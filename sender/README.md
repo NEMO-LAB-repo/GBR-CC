@@ -1,10 +1,10 @@
-# GBR-CC_sender
+# GBR-CC sender
 
-This repository is part of the implementation for the SIGCOMM 2026 paper
+This directory is part of the implementation for the SIGCOMM 2026 paper
 **"Synchronizing with the Scheduler: Dual-Loop Congestion Control for 5G Uplink
 on Commodity Devices."**
 
-This repository implements GBR-CC in MsQuic/secnetperf. GBR-CC uses cellular
+This directory implements GBR-CC in MsQuic/secnetperf. GBR-CC uses cellular
 scheduler telemetry from the phone modem to guide QUIC uplink pacing rate and
 congestion window control.
 
@@ -17,11 +17,11 @@ Phone modem
     -> LTE/5G DIAG parser on host
     -> GBR ratio calculation
     -> MsQuic/secnetperf sender
-    -> GBR-CC_receiver cloud server
+    -> receiver/ cloud server
 ```
 
 ```text
-GBR-CC_sender
+sender/
 +-- tools/cellninjia/cellninjia_mobile/
 |   +-- Android-side DIAG bridge for live modem telemetry
 +-- tools/cellninjia/
@@ -42,18 +42,14 @@ GBR-CC_sender
 
 ## Companion Cloud Server
 
-This repository is the phone-side, host-parser, and sender-side GBR-CC
-implementation. It is designed to run together with the companion cloud receiver
-repository:
+This directory is the phone-side, host-parser, and sender-side GBR-CC
+implementation. It is designed to run together with the cloud receiver in
+[`receiver/`](../receiver/README.md).
 
-```text
-https://github.com/NEMO-LAB-repo/GBR-CC_receiver
-```
-
-Use `GBR-CC_sender` for the phone DIAG bridge, host DIAG parser, GBR ratio
-delivery, and the MsQuic/secnetperf sender. Use `GBR-CC_receiver` on the
+Use `sender/` for the phone DIAG bridge, host DIAG parser, GBR ratio
+delivery, and the MsQuic/secnetperf sender. Use `receiver/` on the
 cloud machine to build and start the remote secnetperf receiver. The cloud
-server IP from that repository is the `<server-ip>` used by the sender commands
+server IP is the `<server-ip>` used by the sender commands
 below.
 
 ## GBR-CC Data Path
@@ -126,26 +122,20 @@ Use one host parser based on the radio mode:
 
 ### 1. Clone and initialize submodules
 
-Fresh checkout:
-
 ```bash
-git clone https://github.com/NEMO-LAB-repo/GBR-CC_sender.git
-cd GBR-CC_sender
-git submodule update --init --recursive
+git clone https://github.com/NEMO-LAB-repo/GBR-CC.git
+cd GBR-CC/sender
+git submodule update --init submodules/openssl
 ```
 
-Existing checkout:
+This fetches the only submodule the build below needs. For tests or other TLS
+libraries, run `git submodule update --init --recursive` instead.
 
-```bash
-cd /home/qwu26/GBR-CC_sender
-git submodule sync --recursive
-git submodule update --init --recursive
-```
+Run the remaining commands from the `sender/` directory.
 
 ### 2. Build `secnetperf`
 
 ```bash
-cd /home/qwu26/GBR-CC_sender
 rm -rf build
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
@@ -158,13 +148,12 @@ cmake --build build --target secnetperf -j"$(nproc)"
 Expected binary:
 
 ```text
-/home/qwu26/GBR-CC_sender/build/bin/Release/secnetperf
+build/bin/Release/secnetperf
 ```
 
 ### 3. Build and install `cellninjia_mobile`
 
 ```bash
-cd /home/qwu26/GBR-CC_sender
 make -C tools/cellninjia/cellninjia_mobile clean all
 make -C tools/cellninjia/cellninjia_mobile push
 ```
@@ -172,7 +161,7 @@ make -C tools/cellninjia/cellninjia_mobile push
 The default Android NDK path in the Makefile is:
 
 ```text
-/home/qwu26/android-ndk-r26d
+$HOME/android-ndk-r26d
 ```
 
 Override it when needed:
@@ -201,14 +190,12 @@ adb shell su -c /data/local/tmp/cellninjia_mobile
 Run exactly one parser for the current radio mode:
 
 ```bash
-cd /home/qwu26/GBR-CC_sender
 python3 tools/cellninjia/diag_get_lte_msquic.py
 ```
 
 or:
 
 ```bash
-cd /home/qwu26/GBR-CC_sender
 python3 tools/cellninjia/diag_get_5g_msquic.py
 ```
 
@@ -217,20 +204,13 @@ MsQuic as one `double` on `/tmp/msquic_cellular_ratio.sock`.
 
 ### 6. Run GBR-CC in `secnetperf`
 
-First start the receiver on the cloud server from the companion repository:
-
-```bash
-git clone https://github.com/NEMO-LAB-repo/GBR-CC_receiver.git
-cd GBR-CC_receiver
-```
-
-Follow that repository's README to build and start the cloud-side receiver on
+First start the receiver on the cloud server. Follow
+[`receiver/README.md`](../receiver/README.md) to build and start the cloud-side receiver on
 port `4433`. Then use that cloud machine's IP address as `<server-ip>` below.
 
 A minimal upload run:
 
 ```bash
-cd /home/qwu26/GBR-CC_sender
 ./build/bin/Release/secnetperf \
   -target:<server-ip> \
   -port:4433 \
@@ -242,6 +222,18 @@ cd /home/qwu26/GBR-CC_sender
 
 `-cc:bbr` selects the MsQuic congestion-control path where GBR-CC is integrated.
 `-cellular:1` enables ratio-driven pacing and cwnd control.
+
+### Log locations
+
+| Variable | Used by | Default |
+|---|---|---|
+| `MSQUIC_LOG_DIR` | `secnetperf` transport logs | `artifacts/bbr_logs` under the working directory |
+| `MSQUIC_BBR_LOG` | full path of the main BBR log only | `$MSQUIC_LOG_DIR/bbr_log.txt` |
+| `CELLNINJIA_LOG_DIR` | DIAG parser debug and ratio logs | `tools/cellninjia/test0` |
+
+The parsers create their directory. For QUIC runs, create the transport log
+directory first (`mkdir -p artifacts/bbr_logs`); if it is missing, those logs are
+skipped.
 
 ## Runtime Modes and Signal Format
 

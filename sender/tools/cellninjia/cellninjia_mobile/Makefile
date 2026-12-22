@@ -1,6 +1,6 @@
 .RECIPEPREFIX := >
 
-ANDROID_NDK_HOME ?= /home/qwu26/android-ndk-r26d
+ANDROID_NDK_HOME ?= $(HOME)/android-ndk-r26d
 ANDROID_API ?= 21
 DEVICE_PATH ?= /data/local/tmp/cellninjia_mobile
 

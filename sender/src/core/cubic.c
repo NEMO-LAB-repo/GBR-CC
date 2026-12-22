@@ -15,6 +15,7 @@ Abstract:
 #endif
 
 #include "cubic.h"
+#include "quic_log_path.h"
 #include <stdio.h>
 
 //
@@ -435,7 +436,7 @@ CubicCongestionControlOnDataSent(
         uint64_t EstBW = (SmoothedRtt > 0) ? (Cubic->CongestionWindow * 1000000ULL / SmoothedRtt) : 0;
         uint64_t ActualBW = EstBW * 3 / 4;  // actualBw = estBw * 0.75
 
-        FILE* logFile = fopen("/home/qwu26/msquic_cellular/artifacts/bbr_logs/cubic_log.txt",
+        FILE* logFile = QuicLogOpen("cubic_log.txt",
                               g_CubicLogFileInitialized ? "a" : "w");  // First call overwrites, then appends
         if (logFile != NULL) {
             if (!g_CubicLogFileInitialized) {

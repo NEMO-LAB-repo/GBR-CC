@@ -11,6 +11,7 @@ Abstract:
 
 #include "precomp.h"
 #include "trendline_estimator.h"
+#include "quic_log_path.h"
 #include <math.h>
 #include <time.h>
 #ifdef QUIC_CLOG
@@ -82,7 +83,7 @@ IsTestModeEnabled(void) {
 
 #define TEST_STEP0_DURATION_US  60000000  // 60 seconds for first step
 #define TEST_STEP_DURATION_US   20000000  // 20 seconds for other steps
-#define TEST_LOG_PATH           "/home/qwu26/msquic_cellular/artifacts/bbr_logs/test_log.txt"
+#define TEST_LOG_FILE           "test_log.txt"
 
 // Rate steps in bytes/sec: 3, 6, 10 Mbps
 static const uint64_t g_TestRateSteps[] = {
@@ -320,12 +321,7 @@ GetBbrLogFilePath(void) {
         if (EnvPath != NULL && EnvPath[0] != '\0') {
             snprintf(Path, sizeof(Path), "%s", EnvPath);
         } else {
-            const char* Home = getenv("HOME");
-            if (Home != NULL && Home[0] != '\0') {
-                snprintf(Path, sizeof(Path), "%s/msquic_cellular/artifacts/bbr_logs/bbr_log.txt", Home);
-            } else {
-                snprintf(Path, sizeof(Path), "/home/qwu26/msquic_cellular/artifacts/bbr_logs/bbr_log.txt");
-            }
+            QuicLogGetPath(Path, sizeof(Path), "bbr_log.txt");
         }
         PathInitialized = 1;
     }
@@ -867,14 +863,14 @@ BbrCongestionControlLogPacketSent(
 
         FILE* testLog;
         if (!g_TestLogInitialized) {
-            testLog = fopen(TEST_LOG_PATH, "w");
+            testLog = QuicLogOpen(TEST_LOG_FILE, "w");
             if (testLog) {
                 fprintf(testLog, "# Test Mode: Linear rate ramp 0 -> 50 Mbps over 60s\n");
                 fprintf(testLog, "# T(s), TargetRate(Mbps), ActualRate(Mbps), RTT(ms), Ratio, CWND(B), InFlight(B), PKT, Size(B)\n");
                 g_TestLogInitialized = 1;
             }
         } else {
-            testLog = fopen(TEST_LOG_PATH, "a");
+            testLog = QuicLogOpen(TEST_LOG_FILE, "a");
         }
         if (testLog) {
             fprintf(testLog, "%.3f, %.2f, %.2f, %.1f, %.3f, %u, %u, %lu, %u\n",
@@ -897,7 +893,7 @@ BbrCongestionControlLogPacketSent(
     uint64_t DeliveryRate = Bbr->RecentDeliveryRate;
 
     // Write detailed BBR packet log to the same log file as periodic logs
-    FILE* logFile = fopen("/home/qwu26/msquic_cellular/artifacts/bbr_logs/bbr_log.txt", "a");
+    FILE* logFile = fopen(GetBbrLogFilePath(), "a");
     if (logFile != NULL) {
         double trendlineSlope = TrendlineEstimatorGetSlope(&Bbr->TrendlineEstimator);
         fprintf(logFile, "[BBR-PKT-SENT] T=%lu.%03lu s, PKT=%lu, Size=%u B, "
@@ -1716,7 +1712,7 @@ BbrCongestionControlOnDataLost(
         double LossRate = TotalSent > 0 ? ((double)TotalLost * 100.0) / (double)TotalSent : 0.0;
         
         // Write detailed BBR loss log to file
-        FILE* logFile = fopen("/home/qwu26/msquic_cellular/artifacts/bbr_logs/bbr_log.txt", "a");
+        FILE* logFile = fopen(GetBbrLogFilePath(), "a");
         if (logFile != NULL) {
             double trendlineSlope = TrendlineEstimatorGetSlope(&Bbr->TrendlineEstimator);
             fprintf(logFile, "[BBR-PKT-LOST] T=%lu.%03lu s, PKT=%lu, Size=%u B, "
@@ -2070,7 +2066,7 @@ BbrCongestionControlGeneratePerformanceSummary(
     }
     
     // Print BBR performance summary to file
-    FILE* summaryFile = fopen("/home/qwu26/msquic_cellular/artifacts/bbr_logs/bbr_summary.txt", "w");
+    FILE* summaryFile = QuicLogOpen("bbr_summary.txt", "w");
     if (summaryFile != NULL) {
         fprintf(summaryFile, "\n=== BBR Performance Summary ===\n");
         fprintf(summaryFile, "Connection Duration: %lu.%03lu s\n", 
@@ -2179,7 +2175,7 @@ BbrCongestionControlPeriodicLog(
     uint64_t ConnectionDuration = CurrentTime - Connection->Stats.Timing.Start;
     
     // Print periodic log to file
-    FILE* logFile = fopen("/home/qwu26/msquic_cellular/artifacts/bbr_logs/bbr_log_10ms.txt", "a");
+    FILE* logFile = QuicLogOpen("bbr_log_10ms.txt", "a");
     if (logFile != NULL) {
         double trendlineSlope = TrendlineEstimatorGetSlope(&Bbr->TrendlineEstimator);
         fprintf(logFile, "[BBR-LOG] T=%lu.%03lu s, Send=%.2f Mbps, Recv=%.2f Mbps, Total=%.2f Mbps, "

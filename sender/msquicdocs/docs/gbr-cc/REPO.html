@@ -16,7 +16,7 @@
       <meta name="docfx:rel" content="../../">
       
       
-      <meta name="docfx:docurl" content="https://github.com/QiangWu769/msquic_cellular/blob/main/docs/gbr-cc/REPO.md/#L1">
+      <meta name="docfx:docurl" content="https://github.com/NEMO-LAB-repo/GBR-CC/blob/main/sender/docs/gbr-cc/REPO.md">
       <meta name="loc:inThisArticle" content="In this article">
       <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
       <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
@@ -86,7 +86,6 @@
 
         <article data-uid="">
 <h1 id="gbr-cc-repository-notes">GBR-CC Repository Notes</h1>
-
 <h2 id="paper-mapping">Paper Mapping</h2>
 <p>This repo corresponds to the MsQuic transport implementation used for the bulk
 upload experiments in the GBR-CC paper. The related WebRTC/GoogCC implementation
@@ -94,15 +93,15 @@ is in the sibling repository <code>~/webrtc-local</code>.</p>
 <h2 id="data-path">Data Path</h2>
 <ol>
 <li>The DIAG parser in <code>tools/cellninjia/diag_get_5g_msquic.py</code> or
-<code>tools/cellninjia/diag_get_lte_msquic.py</code> extracts BSR demand and uplink grant/PUSCH
-allocation.</li>
+   <code>tools/cellninjia/diag_get_lte_msquic.py</code> extracts BSR demand and uplink grant/PUSCH
+   allocation.</li>
 <li>The parser computes <code>GBR = granted_resource / requested_resource</code>.</li>
-<li>The parser sends two little-endian doubles, <code>(ratio, saturation)</code>, to
-<code>/tmp/msquic_cellular_ratio.sock</code>.</li>
+<li>The parser sends the ratio as one little-endian <code>double</code> to
+   <code>/tmp/msquic_cellular_ratio.sock</code>.</li>
 <li><code>src/perf/lib/cellular_ratio.c</code> receives samples on a background thread and
-exposes the latest values through weak globals.</li>
+   exposes the latest values through weak globals.</li>
 <li><code>src/core/bbr.c</code> reads fresh samples and updates the ratio pacing rate and
-ratio cwnd when <code>-cellular:1</code> is enabled.</li>
+   ratio cwnd when <code>-cellular:1</code> is enabled.</li>
 </ol>
 <h2 id="runtime-outputs">Runtime Outputs</h2>
 <p>The following are generated artifacts and are ignored by Git:</p>
@@ -120,18 +119,18 @@ source repository.</p>
 <h2 id="known-cleanup-still-needed">Known Cleanup Still Needed</h2>
 <ul>
 <li>Move ratio-control globals from process-wide static state into per-connection
-BBR state before relying on multi-connection experiments.</li>
-<li>Replace hard-coded <code>/home/qwu26/msquic_cellular</code> paths with environment
-variables such as <code>MSQUIC_LOG_DIR</code> and <code>MSQUIC_CELLULAR_RATIO_SOCK</code>.</li>
+  BBR state before relying on multi-connection experiments.</li>
+<li>Make the ratio socket path configurable, for example with
+  <code>MSQUIC_CELLULAR_RATIO_SOCK</code>.</li>
 <li>Make per-packet logging optional or buffered; current logging can perturb
-high-throughput measurements.</li>
+  high-throughput measurements.</li>
 <li>Guard all weak cellular symbols before reading them from generic library code.</li>
 </ul>
 
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/QiangWu769/msquic_cellular/blob/main/docs/gbr-cc/REPO.md/#L1" class="edit-link">Edit this page</a>
+          <a href="https://github.com/NEMO-LAB-repo/GBR-CC/blob/main/sender/docs/gbr-cc/REPO.md" class="edit-link">Edit this page</a>
         </div>
 
         <div class="next-article d-print-none border-top" id="nextArticle"></div>
