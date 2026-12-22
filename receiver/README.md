@@ -1,28 +1,24 @@
-# GBR-CC_receiver
+# GBR-CC receiver
 
-This repository is part of the implementation for the SIGCOMM 2026 paper
+This directory is part of the implementation for the SIGCOMM 2026 paper
 **"Synchronizing with the Scheduler: Dual-Loop Congestion Control for 5G Uplink
 on Commodity Devices."**
 
-This repository contains the cloud-side MsQuic/secnetperf receiver used with the
-GBR-CC sender repository:
-
-```text
-https://github.com/NEMO-LAB-repo/GBR-CC_sender
-```
+This directory contains the cloud-side MsQuic/secnetperf receiver used with the
+GBR-CC sender in [`sender/`](../sender/README.md).
 
 ## Project Architecture
 
 ```text
-GBR-CC_sender
+sender/
     -> QUIC uplink upload
-    -> GBR-CC_receiver cloud server
+    -> receiver/ cloud server
     -> secnetperf receiver
     -> receiver-side logs and analysis
 ```
 
 ```text
-GBR-CC_receiver
+receiver/
 +-- src/perf/
 |   +-- secnetperf receiver entry point and experiment logging
 +-- src/core/
@@ -37,8 +33,8 @@ GBR-CC_receiver
     +-- Third-party dependencies used by MsQuic
 ```
 
-Use `GBR-CC_receiver` on the remote cloud machine to build and run the
-`secnetperf` server. Use `GBR-CC_sender` on the phone/host sender side for
+Use `receiver/` on the remote cloud machine to build and run the
+`secnetperf` server. Use `sender/` on the phone/host sender side for
 CellNinjia, DIAG parsing, GBR ratio calculation, and the GBR-CC-enabled
 `secnetperf` client.
 
@@ -47,7 +43,7 @@ CellNinjia, DIAG parsing, GBR ratio calculation, and the GBR-CC-enabled
 ```text
 Android phone + host sender                    Cloud server
 --------------------------------               ------------------------------
-GBR-CC_sender                                 GBR-CC_receiver
+sender/                                       receiver/
 
 cellninjia_mobile reads modem DIAG     --->    secnetperf receiver listens
 host parser computes GBR ratio                 on UDP/QUIC port 4433
@@ -63,26 +59,21 @@ for experiments.
 ### 1. Clone and initialize submodules
 
 ```bash
-git clone https://github.com/NEMO-LAB-repo/GBR-CC_receiver.git
-cd GBR-CC_receiver
-git submodule update --init --recursive
+git clone https://github.com/NEMO-LAB-repo/GBR-CC.git
+cd GBR-CC/receiver
+git submodule update --init submodules/openssl
 ```
 
-Existing checkout:
+This fetches the only submodule the build below needs. For tests or other TLS
+libraries, run `git submodule update --init --recursive` instead.
 
-```bash
-cd /home/qwu26/GBR-CC_receiver
-git submodule sync --recursive
-git submodule update --init --recursive
-```
+Run the remaining commands from the `receiver/` directory.
 
 ### 2. Build `secnetperf`
 
-Use the same build method as the sender-side `GBR-CC_sender` repository. Only
-the working directory is different.
+Use the same build method as `sender/`. Only the working directory is different.
 
 ```bash
-cd /home/qwu26/GBR-CC_receiver
 rm -rf build
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
@@ -95,7 +86,7 @@ cmake --build build --target secnetperf -j"$(nproc)"
 Expected binary:
 
 ```text
-/home/qwu26/GBR-CC_receiver/build/bin/Release/secnetperf
+build/bin/Release/secnetperf
 ```
 
 ### 3. Start the cloud receiver
@@ -103,7 +94,6 @@ Expected binary:
 Run this on the cloud server:
 
 ```bash
-cd /home/qwu26/GBR-CC_receiver
 ./build/bin/Release/secnetperf -port:4433 -exec:maxtput -cc:bbr
 ```
 
@@ -114,10 +104,9 @@ If the cloud firewall is enabled, allow UDP port `4433`.
 
 ### 4. Start the paired sender
 
-On the sender machine, use the companion repository:
+On the sender machine, from the `sender/` directory:
 
 ```bash
-cd /home/qwu26/GBR-CC_sender
 ./build/bin/Release/secnetperf \
   -target:<cloud-server-ip> \
   -port:4433 \
@@ -127,7 +116,7 @@ cd /home/qwu26/GBR-CC_sender
   -cellular:1
 ```
 
-Before running the sender command, `GBR-CC_sender` should already have:
+Before running the sender command, `sender/` should already have:
 
 1. `cellninjia_mobile` running on the phone.
 2. `adb forward tcp:43555 tcp:43555` configured.

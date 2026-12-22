@@ -38,8 +38,12 @@ all_tcp_raw_data_path = "all_tcp_raw_data.txt"
 pre_hdlc_raw_dir = "pre_hdlc_raw"
 pre_hdlc_raw_run_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 pre_hdlc_raw_path = os.path.join(pre_hdlc_raw_dir, f"raw_frames_oneplus9_{pre_hdlc_raw_run_id}.bin")
-decoded_messages_log_path = "/home/qwu26/msquic_cellular/tools/cellninjia/test0/decoded_messages.txt"
-ratio_data_old_path = "/home/qwu26/msquic_cellular/tools/cellninjia/test0/ratio_data_old.txt"
+# Debug and ratio logs; override with CELLNINJIA_LOG_DIR.
+log_dir = os.environ.get("CELLNINJIA_LOG_DIR") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "test0")
+os.makedirs(log_dir, exist_ok=True)
+decoded_messages_log_path = os.path.join(log_dir, "decoded_messages.txt")
+ratio_data_old_path = os.path.join(log_dir, "ratio_data_old.txt")
 
 def open_pre_hdlc_raw_log():
     try:
@@ -965,7 +969,7 @@ class ConsistentRatioCalculator:
         self.first_nonzero_bsr = None  # (tti, allocated, requested, ratio) - first non-zero BSR in current group
         self.group_buffer = []  # [(tti, allocated, requested, ratio, cellular_timestamp)] - all BSRs in current group
         self.pending_writes = []  # Buffered writes to be flushed
-        self.ratio_file_path = "/home/qwu26/msquic_cellular/tools/cellninjia/test0/ratio_data.txt"
+        self.ratio_file_path = os.path.join(log_dir, "ratio_data.txt")
         self.rb_group = rb_group  # Reference to RingBufferGroup for sending ratio to MsQuic
 
     def get_averaged_ratio(self, tti, allocated, requested, individual_ratio, cellular_timestamp):
@@ -1364,7 +1368,7 @@ def reset_log_files():
     """Reset all log files"""
     log_files = [tcp_and_parse_log_path, parseandlog_data_path, all_tcp_raw_data_path, bsr_log_path,
                  pre_hdlc_raw_path, decoded_messages_log_path, ratio_data_old_path,
-                 "/home/qwu26/msquic_cellular/tools/cellninjia/test0/ratio_data.txt"]
+                 os.path.join(log_dir, "ratio_data.txt")]
     for log_file in log_files:
         try:
             if os.path.isfile(log_file):

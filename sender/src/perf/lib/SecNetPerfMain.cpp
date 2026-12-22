@@ -16,10 +16,32 @@ Abstract:
 
 // 使用新的TCP日志器接口替换旧的
 #include "tcp_logger.h"
+#include "quic_log_path.h"
+#include <errno.h>
+#include <sys/stat.h>
 
 // Cellular ratio receiver for BBR optimization
 extern "C" {
 #include "cellular_ratio.h"
+}
+
+// Creates the log directory and any missing parents.
+static int CreateLogDirectory() {
+    char Path[QUIC_LOG_PATH_MAX];
+    int Length = snprintf(Path, sizeof(Path), "%s", QuicLogGetDir());
+    if (Length <= 0 || (size_t)Length >= sizeof(Path)) {
+        return -1;
+    }
+    for (char* p = Path + 1; *p != '\0'; ++p) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(Path, 0755) != 0 && errno != EEXIST) {
+                return -1;
+            }
+            *p = '/';
+        }
+    }
+    return (mkdir(Path, 0755) != 0 && errno != EEXIST) ? -1 : 0;
 }
 
 const MsQuicApi* MsQuic;
@@ -352,7 +374,7 @@ QuicMainStart(
         }
         
         // 设置默认日志文件路径 - 确保目录存在
-        int mkdirResult = system("mkdir -p /home/qwu26/msquic_cellular/artifacts/bbr_logs");
+        int mkdirResult = CreateLogDirectory();
         if (mkdirResult != 0) {
             WriteOutput("Warning: Failed to create log directory\n");
         }
@@ -362,8 +384,10 @@ QuicMainStart(
         struct tm *tm_info = localtime(&now);
         char timestamp[32];
         strftime(timestamp, sizeof(timestamp), "%Y%m%d_%H%M%S", tm_info);
-        char logFilePath[256];
-        snprintf(logFilePath, sizeof(logFilePath), "/home/qwu26/msquic_cellular/artifacts/bbr_logs/tcp_bbr_%s.txt", timestamp);
+        char logFileName[64];
+        char logFilePath[QUIC_LOG_PATH_MAX];
+        snprintf(logFileName, sizeof(logFileName), "tcp_bbr_%s.txt", timestamp);
+        QuicLogGetPath(logFilePath, sizeof(logFilePath), logFileName);
         
         TcpLoggerSetLogFile(Logger, logFilePath);
         WriteOutput("Log file will be written to: %s\n", logFilePath);

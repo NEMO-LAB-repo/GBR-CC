@@ -17,4 +17,12 @@ GBR-CC/
 - `sender/`: GBR-CC sender-side MsQuic implementation, mobile telemetry collection, DIAG parsers, experiment scripts, and sender-side documentation.
 - `receiver/`: Cloud/server-side MsQuic receiver implementation and receiver-side documentation.
 
+## Getting Started
+
+```bash
+git clone https://github.com/NEMO-LAB-repo/GBR-CC.git
+cd GBR-CC
+git submodule update --init sender/submodules/openssl receiver/submodules/openssl
+```
+
 See `sender/README.md` and `receiver/README.md` for build and run instructions.

@@ -1,5 +1,6 @@
 #include "tcp_ss_logger.h"
 #include "quic_platform.h"
+#include "quic_log_path.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -834,7 +835,10 @@ TcpSsLoggerInitialize(
     memset(Logger->Entries, 0, Logger->MaxEntries * sizeof(TCP_SS_LOG_ENTRY));
     
     // 默认日志文件路径
-    TcpSsLoggerSetLogFile(Logger, "/home/qwu26/msquic_cellular/artifacts/bbr_logs/tcp_ss_log.txt");
+    char DefaultLogPath[QUIC_LOG_PATH_MAX];
+    if (QuicLogGetPath(DefaultLogPath, sizeof(DefaultLogPath), "tcp_ss_log.txt") == 0) {
+        TcpSsLoggerSetLogFile(Logger, DefaultLogPath);
+    }
     
     Logger->Initialized = TRUE;
     return QUIC_STATUS_SUCCESS;

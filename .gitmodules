@@ -1,0 +1,36 @@
+[submodule "sender/submodules/googletest"]
+	path = sender/submodules/googletest
+	url = https://github.com/google/googletest
+[submodule "sender/submodules/quictls"]
+	path = sender/submodules/quictls
+	url = https://github.com/quictls/openssl.git
+	branch = main
+[submodule "sender/submodules/clog"]
+	path = sender/submodules/clog
+	url = https://github.com/microsoft/CLOG.git
+[submodule "sender/submodules/xdp-for-windows"]
+	path = sender/submodules/xdp-for-windows
+	url = https://github.com/microsoft/xdp-for-windows.git
+	branch = release/1.1
+[submodule "sender/submodules/openssl"]
+	path = sender/submodules/openssl
+	url = https://github.com/openssl/openssl
+	branch = openssl-3.5
+[submodule "receiver/submodules/googletest"]
+	path = receiver/submodules/googletest
+	url = https://github.com/google/googletest
+[submodule "receiver/submodules/quictls"]
+	path = receiver/submodules/quictls
+	url = https://github.com/quictls/openssl.git
+	branch = main
+[submodule "receiver/submodules/clog"]
+	path = receiver/submodules/clog
+	url = https://github.com/microsoft/CLOG.git
+[submodule "receiver/submodules/xdp-for-windows"]
+	path = receiver/submodules/xdp-for-windows
+	url = https://github.com/microsoft/xdp-for-windows.git
+	branch = release/1.1
+[submodule "receiver/submodules/openssl"]
+	path = receiver/submodules/openssl
+	url = https://github.com/openssl/openssl
+	branch = openssl-3.5
